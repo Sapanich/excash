@@ -5,116 +5,159 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ระบบจัดการเงินสดสำรอง (Petty Cash)</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
     body { font-family: 'Prompt', sans-serif; background-color: #f8fafc; }
+    .font-sarabun { font-family: 'Sarabun', sans-serif; }
+
+    /* Print A4 Styling */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 12mm 12mm 12mm 12mm;
+      }
+      body {
+        background-color: #ffffff !important;
+        margin: 0;
+        padding: 0;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      #app-ui, #modal-add-expense, #modal-edit-expense, #modal-new-voucher, #modal-depts, #modal-close-voucher, #loader {
+        display: none !important;
+      }
+      #print-area {
+        display: block !important;
+        width: 100%;
+      }
+    }
   </style>
 </head>
 <body class="text-slate-800 pb-20 md:pb-10">
 
-  <!-- Navbar -->
-  <nav class="bg-indigo-700 text-white shadow-lg sticky top-0 z-40">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex justify-between h-16 items-center">
-        <div class="flex items-center space-x-3">
-          <i data-lucide="wallet" class="w-7 h-7 text-amber-300"></i>
-          <div>
-            <h1 class="font-bold text-lg leading-tight">ระบบเงินสดสำรอง</h1>
-            <p class="text-xs text-indigo-200">Petty Cash & Approval System</p>
+  <!-- ==================== WEB APP UI ==================== -->
+  <div id="app-ui">
+    <!-- Navbar -->
+    <nav class="bg-indigo-700 text-white shadow-lg sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between h-16 items-center">
+          <div class="flex items-center space-x-3">
+            <i data-lucide="wallet" class="w-7 h-7 text-amber-300"></i>
+            <div>
+              <h1 class="font-bold text-lg leading-tight">ระบบเงินสดสำรอง</h1>
+              <p class="text-xs text-indigo-200">Petty Cash & Approval System</p>
+            </div>
+          </div>
+          <div class="flex items-center space-x-2">
+            <!-- Sync Pill Indicator -->
+            <div id="sync-badge" class="hidden items-center gap-1.5 bg-indigo-900/80 text-amber-300 px-3 py-1 rounded-full text-xs font-medium border border-indigo-500">
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+              <span>กำลังบันทึก...</span>
+            </div>
+            <button type="button" onclick="openModal('modal-new-voucher')" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-semibold px-3 py-1.5 rounded-lg text-sm flex items-center gap-1 transition shadow">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i> <span class="hidden sm:inline">เปิดรอบใบสำคัญจ่ายใหม่</span><span class="sm:hidden">เปิดรอบใหม่</span>
+            </button>
+            <button type="button" onclick="openModal('modal-depts')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-sm flex items-center gap-1 transition border border-indigo-400">
+              <i data-lucide="settings" class="w-4 h-4"></i> <span class="hidden sm:inline">จัดการฝ่าย</span>
+            </button>
           </div>
         </div>
-        <div class="flex items-center space-x-2">
-          <!-- Sync Pill Indicator (ไม่บังหน้าจอ) -->
-          <div id="sync-badge" class="hidden items-center gap-1.5 bg-indigo-900/80 text-amber-300 px-3 py-1 rounded-full text-xs font-medium border border-indigo-500">
-            <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-            <span>กำลังบันทึก...</span>
+      </div>
+    </nav>
+
+    <!-- Initial Loader -->
+    <div id="loader" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex-col items-center justify-center text-white">
+      <div class="animate-spin rounded-full h-12 w-12 border-4 border-amber-400 border-t-transparent mb-3"></div>
+      <p class="font-medium">กำลังโหลดข้อมูลครั้งแรก...</p>
+    </div>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-6">
+
+      <!-- Voucher Selector & Header Info -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div class="flex-1">
+            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">เลือกเลขใบสำคัญจ่าย (รอบเบิกจ่าย)</label>
+            <select id="voucher-select" onchange="renderCurrentVoucher()" class="w-full md:w-80 bg-slate-50 border border-slate-300 text-slate-900 text-base font-semibold rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block p-2.5">
+              <option value="">-- กำลังโหลดข้อมูล --</option>
+            </select>
           </div>
-          <button type="button" onclick="openModal('modal-new-voucher')" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-semibold px-3 py-1.5 rounded-lg text-sm flex items-center gap-1 transition shadow">
-            <i data-lucide="plus-circle" class="w-4 h-4"></i> <span class="hidden sm:inline">เปิดรอบใบสำคัญจ่ายใหม่</span><span class="sm:hidden">เปิดรอบใหม่</span>
-          </button>
-          <button type="button" onclick="openModal('modal-depts')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-sm flex items-center gap-1 transition border border-indigo-400">
-            <i data-lucide="settings" class="w-4 h-4"></i> <span class="hidden sm:inline">จัดการฝ่าย</span>
-          </button>
+          <div class="flex flex-wrap items-center gap-2 self-start md:self-center">
+            <div id="voucher-status-badge"></div>
+            <!-- ปุ่มพิมพ์รายงาน (แสดงเมื่อปิดยอดส่งคืนแล้ว) -->
+            <button type="button" id="btn-print-report" onclick="printA4Report()" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-xl text-sm items-center gap-2 shadow transition">
+              <i data-lucide="printer" class="w-4 h-4"></i> พิมพ์รายงาน (PDF A4)
+            </button>
+          </div>
+        </div>
+
+        <!-- Summary Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <p class="text-xs text-slate-500">วันที่เบิกเงินสดสำรอง / ผู้ถือเงิน</p>
+            <p id="disp-date" class="text-base font-bold text-slate-800 mt-1">-</p>
+            <p id="disp-creator" class="text-xs text-indigo-600 font-medium mt-0.5">-</p>
+          </div>
+          <div class="bg-blue-50/70 p-4 rounded-xl border border-blue-200">
+            <p class="text-xs text-blue-600 font-medium">ยอดเบิกเงินสำรองรวม</p>
+            <p id="disp-budget" class="text-2xl font-bold text-blue-900 mt-1">0.00 <span class="text-sm font-normal">บาท</span></p>
+          </div>
+          <div class="bg-amber-50/70 p-4 rounded-xl border border-amber-200">
+            <p class="text-xs text-amber-700 font-medium">รวมยอดเบิกค่าใช้จ่ายจริง</p>
+            <p id="disp-spent" class="text-2xl font-bold text-amber-900 mt-1">0.00 <span class="text-sm font-normal">บาท</span></p>
+          </div>
+          <div class="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200">
+            <p class="text-xs text-emerald-700 font-medium">เงินสำรองคงเหลือ (ส่งคืนปิดยอด)</p>
+            <p id="disp-remain" class="text-2xl font-bold text-emerald-700 mt-1">0.00 <span class="text-sm font-normal">บาท</span></p>
+          </div>
         </div>
       </div>
-    </div>
-  </nav>
 
-  <!-- Initial Loader (แสดงเฉพาะครั้งแรกสุดที่ยังไม่มีข้อมูลในเครื่อง) -->
-  <div id="loader" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex-col items-center justify-center text-white">
-    <div class="animate-spin rounded-full h-12 w-12 border-4 border-amber-400 border-t-transparent mb-3"></div>
-    <p class="font-medium">กำลังโหลดข้อมูลครั้งแรก...</p>
-  </div>
-
-  <!-- Main Content -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-6">
-
-    <!-- Voucher Selector & Header Info -->
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-        <div class="flex-1">
-          <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">เลือกเลขใบสำคัญจ่าย (รอบเบิกจ่าย)</label>
-          <select id="voucher-select" onchange="renderCurrentVoucher()" class="w-full md:w-80 bg-slate-50 border border-slate-300 text-slate-900 text-base font-semibold rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block p-2.5">
-            <option value="">-- กำลังโหลดข้อมูล --</option>
-          </select>
-        </div>
-        <div id="voucher-status-badge" class="self-start md:self-center"></div>
-      </div>
-
-      <!-- Summary Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
-        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
-          <p class="text-xs text-slate-500">วันที่เบิกเงินสดสำรอง / ผู้ถือเงิน</p>
-          <p id="disp-date" class="text-base font-bold text-slate-800 mt-1">-</p>
-          <p id="disp-creator" class="text-xs text-indigo-600 font-medium mt-0.5">-</p>
-        </div>
-        <div class="bg-blue-50/70 p-4 rounded-xl border border-blue-200">
-          <p class="text-xs text-blue-600 font-medium">ยอดเบิกเงินสำรองรวม</p>
-          <p id="disp-budget" class="text-2xl font-bold text-blue-900 mt-1">0.00 <span class="text-sm font-normal">บาท</span></p>
-        </div>
-        <div class="bg-amber-50/70 p-4 rounded-xl border border-amber-200">
-          <p class="text-xs text-amber-700 font-medium">รวมยอดเบิกค่าใช้จ่ายจริง</p>
-          <p id="disp-spent" class="text-2xl font-bold text-amber-900 mt-1">0.00 <span class="text-sm font-normal">บาท</span></p>
-        </div>
-        <div class="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200">
-          <p class="text-xs text-emerald-700 font-medium">เงินสำรองคงเหลือ (ส่งคืนปิดยอด)</p>
-          <p id="disp-remain" class="text-2xl font-bold text-emerald-700 mt-1">0.00 <span class="text-sm font-normal">บาท</span></p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Action Bar for Expenses -->
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-      <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-        <i data-lucide="list-checks" class="w-5 h-5 text-indigo-600"></i> รายการเบิกจ่ายตามใบสำคัญจ่าย
-      </h2>
-      <button type="button" id="btn-add-expense" onclick="openModal('modal-add-expense')" class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm transition">
-        <i data-lucide="plus" class="w-4 h-4"></i> บันทึกรายการขอเบิกจ่าย
-      </button>
-    </div>
-
-    <!-- Expenses List -->
-    <div id="expenses-container" class="space-y-3"></div>
-
-    <!-- Finance Acknowledgement & Return Summary Section -->
-    <div id="finance-section" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-      <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
-            <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600"></i> ส่วนงานการเงินรับทราบการเบิกจ่าย & ปิดยอดส่งคืน
-          </h3>
-          <p class="text-sm text-slate-500 mt-1">เมื่อตรวจสอบรายการและรับเงินสำรองคงเหลือคืนครบถ้วนแล้ว ให้กดยืนยันเพื่อปิดรอบใบสำคัญจ่ายนี้และเปิดรอบใหม่</p>
-          <div id="finance-ack-info" class="mt-3 hidden p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-sm text-emerald-800"></div>
-        </div>
-        <button type="button" id="btn-close-voucher" onclick="openModal('modal-close-voucher')" class="w-full md:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow transition">
-          <i data-lucide="check-circle-2" class="w-4 h-4"></i> การเงินรับทราบ & ปิดยอดส่งคืน
+      <!-- Action Bar for Expenses -->
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+          <i data-lucide="list-checks" class="w-5 h-5 text-indigo-600"></i> รายการเบิกจ่ายตามใบสำคัญจ่าย
+        </h2>
+        <button type="button" id="btn-add-expense" onclick="openModal('modal-add-expense')" class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> บันทึกรายการขอเบิกจ่าย
         </button>
       </div>
-    </div>
 
-  </main>
+      <!-- Expenses List -->
+      <div id="expenses-container" class="space-y-3"></div>
 
+      <!-- Finance Acknowledgement & Return Summary Section -->
+      <div id="finance-section" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div class="flex-1">
+            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600"></i> ส่วนงานการเงินรับทราบการเบิกจ่าย & ปิดยอดส่งคืน
+            </h3>
+            <p class="text-sm text-slate-500 mt-1">เมื่อตรวจสอบรายการและรับเงินสำรองคงเหลือคืนครบถ้วนแล้ว ให้กดยืนยันเพื่อปิดรอบใบสำคัญจ่ายนี้และเปิดรอบใหม่</p>
+            <div id="finance-ack-info" class="mt-3 hidden p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-sm text-emerald-800"></div>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+            <button type="button" id="btn-close-voucher" onclick="openModal('modal-close-voucher')" class="w-full md:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow transition">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i> การเงินรับทราบ & ปิดยอดส่งคืน
+            </button>
+            <button type="button" id="btn-print-report-bottom" onclick="printA4Report()" class="hidden w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-5 py-3 rounded-xl text-sm items-center justify-center gap-2 shadow transition">
+              <i data-lucide="printer" class="w-4 h-4"></i> พิมพ์รายงานปิดยอด (PDF A4)
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ==================== A4 PRINT REPORT TEMPLATE ==================== -->
+  <div id="print-area" class="hidden font-sarabun text-black bg-white">
+    <!-- Content will be dynamically generated by printA4Report() -->
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
   <!-- MODAL: Add Expense -->
   <div id="modal-add-expense" class="fixed inset-0 bg-slate-900/60 hidden z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
@@ -268,7 +311,7 @@
   <script>
     // *** วาง URL ของ Google Apps Script Web App ที่นี่ ***
     const API_URL = 'https://script.google.com/macros/s/AKfycbwpNmbkVuHav-RhkHdqNWTHKWhMCP3ln3I1K01CjWlTxWVsNCieXy7tRZ8HaD82xtU/exec';
-    const CACHE_KEY = 'petty_cash_cache_v2';
+    const CACHE_KEY = 'petty_cash_cache_v3';
 
     let appData = { departments: [], vouchers: [], expenses: [] };
 
@@ -278,7 +321,6 @@
       document.getElementById('vch-date').valueAsDate = new Date();
       document.getElementById('fin-date').valueAsDate = new Date();
 
-      // 1. โหลดข้อมูลจาก Cache ในเครื่องมาแสดงทันที (0 วินาที)
       const cached = localStorage.getItem(CACHE_KEY);
       if (cached) {
         try {
@@ -290,7 +332,6 @@
         showFullLoader(true);
       }
 
-      // 2. ดึงข้อมูลล่าสุดจาก Google Sheet มาอัปเดตเบื้องหลัง
       fetchData();
     });
 
@@ -319,7 +360,6 @@
       setSyncStatus(false);
     }
 
-    // ยิง POST ครั้งเดียวแล้วรับข้อมูลล่าสุดกลับมาอัปเดตทันที
     async function postAction(payload) {
       setSyncStatus(true);
       try {
@@ -343,7 +383,6 @@
       setSyncStatus(false);
     }
 
-    // ฟังก์ชันอ่านค่า status แบบยืดหยุ่น (รองรับแม้หัวตารางใน Sheet มีข้อความวงเล็บต่อท้าย)
     function getVoucherStatus(v) {
       if (!v) return 'OPEN';
       const statusKey = Object.keys(v).find(k => k.trim().toLowerCase().startsWith('status'));
@@ -417,18 +456,34 @@
       const badge = document.getElementById('voucher-status-badge');
       const btnAddExp = document.getElementById('btn-add-expense');
       const btnCloseVch = document.getElementById('btn-close-voucher');
+      const btnPrintTop = document.getElementById('btn-print-report');
+      const btnPrintBottom = document.getElementById('btn-print-report-bottom');
       const finInfo = document.getElementById('finance-ack-info');
 
       if (isClosed) {
-        badge.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-700"><i data-lucide="lock" class="w-3.5 h-3.5"></i> ปิดยอดส่งคืนแล้ว</span>`;
+        badge.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700"><i data-lucide="lock" class="w-3.5 h-3.5"></i> ปิดยอดส่งคืนแล้ว</span>`;
         btnAddExp.classList.add('hidden');
         btnCloseVch.classList.add('hidden');
+        
+        // แสดงปุ่มพิมพ์รายงาน PDF A4 ทั้งด้านบนและด้านล่าง
+        btnPrintTop.classList.remove('hidden');
+        btnPrintTop.classList.add('inline-flex');
+        btnPrintBottom.classList.remove('hidden');
+        btnPrintBottom.classList.add('flex');
+
         finInfo.classList.remove('hidden');
         finInfo.innerHTML = `<strong>ฝ่ายการเงินรับทราบแล้ว:</strong> ${voucher.finance_ack_by || '-'} (วันที่ ${formatDate(voucher.finance_ack_date)}) — นำส่งคืนเงินคงเหลือเรียบร้อยแล้ว`;
       } else {
-        badge.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> เปิดใช้งาน (กำลังเบิกจ่าย)</span>`;
+        badge.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> เปิดใช้งาน (กำลังเบิกจ่าย)</span>`;
         btnAddExp.classList.remove('hidden');
         btnCloseVch.classList.remove('hidden');
+
+        // ซ่อนปุ่มพิมพ์รายงานเมื่อยังไม่ปิดยอด
+        btnPrintTop.classList.add('hidden');
+        btnPrintTop.classList.remove('inline-flex');
+        btnPrintBottom.classList.add('hidden');
+        btnPrintBottom.classList.remove('flex');
+
         finInfo.classList.add('hidden');
       }
 
@@ -440,27 +495,12 @@
       }
 
       container.innerHTML = items.map((item, idx) => {
-        let approvals = {};
-        try {
-          let raw = item.approvals_json;
-          if (typeof raw === 'object' && raw !== null) {
-            approvals = raw;
-          } else if (typeof raw === 'string' && raw.trim() !== '') {
-            let parsed = JSON.parse(raw.trim());
-            if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-            approvals = parsed || {};
-          }
-        } catch (e) { approvals = {}; }
-
-        const normalizedApprovals = {};
-        Object.keys(approvals).forEach(k => {
-          normalizedApprovals[k.replace(/\s+/g, '')] = approvals[k];
-        });
+        let approvals = parseApprovals(item.approvals_json);
 
         const deptButtons = appData.departments.map(d => {
           const displayDeptName = d.dept_name.toString().trim();
           const lookupKey = displayDeptName.replace(/\s+/g, '');
-          const val = normalizedApprovals[lookupKey];
+          const val = approvals[lookupKey];
           const isChecked = (val === true || val === 1 || String(val).toLowerCase().trim() === 'true' || String(val).toLowerCase().trim() === 'ture');
 
           return `
@@ -522,7 +562,170 @@
       lucide.createIcons();
     }
 
-    // Optimistic UI Updates (แสดงผลทันทีก่อนรอเซิร์ฟเวอร์)
+    // ==================== GENERATE & PRINT A4 REPORT ====================
+    function printA4Report() {
+      const vchNo = document.getElementById('voucher-select').value;
+      const voucher = appData.vouchers.find(v => v.voucher_no.toString() === vchNo.toString());
+      if (!voucher) return;
+
+      const items = appData.expenses.filter(e => e.voucher_no.toString() === vchNo.toString());
+      const depts = appData.departments.map(d => d.dept_name.toString().trim());
+      
+      // สร้างหัวตารางคอลัมน์ฝ่ายแบบไดนามิก
+      const deptHeadersHtml = depts.map(name => {
+        // ย่อชื่อฝ่ายให้กระชับบนหัวตาราง A4
+        const shortName = name.replace('ผู้จัดการ / ', '').replace('ฝ่าย', '');
+        return `<th class="border border-black px-1 py-1 text-center text-[11px] font-bold bg-amber-50 w-16 leading-tight">${shortName}</th>`;
+      }).join('');
+
+      // สร้างแถวรายการ (ขั้นต่ำ 15 แถวเพื่อให้สวยงามเต็มหน้า A4 เหมือนแบบฟอร์มต้นฉบับ)
+      const minRows = Math.max(15, items.length);
+      let rowsHtml = '';
+
+      for (let i = 0; i < minRows; i++) {
+        const item = items[i];
+        if (item) {
+          const approvals = parseApprovals(item.approvals_json);
+          const deptCells = depts.map(name => {
+            const lookupKey = name.replace(/\s+/g, '');
+            const val = approvals[lookupKey];
+            const isApproved = (val === true || val === 1 || String(val).toLowerCase().trim() === 'true' || String(val).toLowerCase().trim() === 'ture');
+            return `<td class="border border-black px-1 py-1 text-center text-sm font-bold text-emerald-800">${isApproved ? '✓' : ''}</td>`;
+          }).join('');
+
+          const descWithRemark = item.remark ? `${item.item_desc} <span class="text-xs text-gray-600">(${item.remark})</span>` : item.item_desc;
+
+          rowsHtml += `
+            <tr>
+              <td class="border border-black px-1.5 py-1 text-center text-xs">${i + 1}</td>
+              <td class="border border-black px-2 py-1 text-xs leading-snug">${descWithRemark}</td>
+              <td class="border border-black px-2 py-1 text-right text-xs font-medium">${formatMoney(item.amount)}</td>
+              <td class="border border-black px-1.5 py-1 text-center text-xs">${item.requester || '-'}</td>
+              <td class="border border-black px-1.5 py-1 text-center text-xs whitespace-nowrap">${formatShortDate(item.request_date)}</td>
+              ${deptCells}
+            </tr>
+          `;
+        } else {
+          // แถวว่างสำหรับเติมเต็มหน้ากระดาษ A4
+          const emptyDeptCells = depts.map(() => `<td class="border border-black px-1 py-1"></td>`).join('');
+          rowsHtml += `
+            <tr>
+              <td class="border border-black px-1.5 py-1 text-center text-xs text-gray-500">${i + 1}</td>
+              <td class="border border-black px-2 py-1 text-xs">&nbsp;</td>
+              <td class="border border-black px-2 py-1 text-xs"></td>
+              <td class="border border-black px-1.5 py-1 text-xs"></td>
+              <td class="border border-black px-1.5 py-1 text-xs"></td>
+              ${emptyDeptCells}
+            </tr>
+          `;
+        }
+      }
+
+      const printArea = document.getElementById('print-area');
+      printArea.innerHTML = `
+        <div class="w-full">
+          <!-- Title -->
+          <div class="text-center mb-3">
+            <h1 class="text-xl font-bold tracking-wide">รายงานสรุปการเบิกจ่ายเงินสดสำรอง (${depts.length} ฝ่าย)</h1>
+          </div>
+
+          <!-- Top Info Bar -->
+          <table class="w-full border-collapse border border-black text-xs mb-2">
+            <tr>
+              <td class="border border-black px-2 py-1.5 font-bold bg-gray-100 w-28">เบิกเงินสำรอง</td>
+              <td class="border border-black px-2 py-1.5 font-bold text-sm text-right w-32">${formatMoney(voucher.total_budget)} บาท</td>
+              <td class="border border-black px-2 py-1.5 font-bold bg-gray-100 text-center">วัน/เดือน/ปี ที่เบิก</td>
+              <td class="border border-black px-2 py-1.5 text-center font-semibold">${formatDate(voucher.withdraw_date)}</td>
+              <td class="border border-black px-2 py-1.5 font-bold bg-gray-100 text-center">ใบสำคัญจ่ายเลขที่</td>
+              <td class="border border-black px-2 py-1.5 text-center font-bold text-sm">${voucher.voucher_no}</td>
+            </tr>
+          </table>
+
+          <!-- Main Expense Table -->
+          <table class="w-full border-collapse border border-black text-xs">
+            <thead>
+              <tr>
+                <th rowspan="2" class="border border-black px-1.5 py-1.5 text-center font-bold bg-gray-100 w-10">ลำดับ</th>
+                <th rowspan="2" class="border border-black px-2 py-1.5 text-center font-bold bg-gray-100">รายละเอียดรายการเบิกจ่าย</th>
+                <th rowspan="2" class="border border-black px-2 py-1.5 text-center font-bold bg-gray-100 w-24">จำนวนเงิน</th>
+                <th rowspan="2" class="border border-black px-2 py-1.5 text-center font-bold bg-gray-100 w-24">เบิกจ่ายให้</th>
+                <th rowspan="2" class="border border-black px-1.5 py-1.5 text-center font-bold bg-gray-100 w-20">วันที่เบิกจ่าย</th>
+                <th colspan="${depts.length}" class="border border-black px-2 py-1 text-center font-bold bg-amber-100">บอร์ดบริหาร / ฝ่ายรับทราบการเบิกจ่าย</th>
+              </tr>
+              <tr>
+                ${deptHeadersHtml}
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2" class="border border-black px-3 py-1.5 text-right font-bold bg-emerald-50">รวมยอดเบิกค่าใช้จ่ายเงินสำรองทั้งสิ้น</td>
+                <td class="border border-black px-2 py-1.5 text-right font-bold text-sm bg-emerald-50">${formatMoney(voucher.total_spent)}</td>
+                <td colspan="${2 + depts.length}" class="border border-black px-3 py-1.5 text-center font-bold bg-blue-900 text-white">
+                  งานการเงินรับเอกสารและเงินคงเหลือเพื่อปิดยอดเงินสำรอง
+                </td>
+              </tr>
+              <tr>
+                <td colspan="2" class="border border-black px-3 py-1.5 text-right font-bold">นำส่งคืนเงินสำรองคงเหลือเพื่อปิดยอด</td>
+                <td class="border border-black px-2 py-1.5 text-right font-bold text-sm text-red-700">${formatMoney(voucher.return_amount)}</td>
+                <td colspan="${2 + depts.length}" class="border border-black px-3 py-1 text-center text-xs bg-gray-50">
+                  สถานะเอกสาร: <strong>ปิดยอดส่งคืนเรียบร้อยแล้ว</strong> (วันที่ปิดยอด: ${formatDate(voucher.finance_ack_date)})
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+
+          <!-- Signatures Block -->
+          <div class="grid grid-cols-2 gap-8 mt-8 pt-2 text-xs">
+            <!-- Left: Creator / Petty Cash Holder -->
+            <div class="text-center space-y-2">
+              <p class="font-bold text-sm">ผู้จัดทำ / ผู้รับผิดชอบเงินสดสำรอง</p>
+              <div class="h-12"></div>
+              <p>ลงชื่อ ..........................................................................</p>
+              <p class="font-semibold text-sm">( ${voucher.creator_name || '......................................................'} )</p>
+              <p>วันที่ ${formatDate(voucher.withdraw_date)}</p>
+            </div>
+
+            <!-- Right: Finance Officer -->
+            <div class="text-center space-y-2">
+              <p class="font-bold text-sm">เจ้าหน้าที่ฝ่ายการเงิน (ผู้รับเงินส่งคืนและปิดยอด)</p>
+              <div class="h-12"></div>
+              <p>ลงชื่อ ..........................................................................</p>
+              <p class="font-semibold text-sm">( ${voucher.finance_ack_by || '......................................................'} )</p>
+              <p>วันที่ ${formatDate(voucher.finance_ack_date)}</p>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // สั่งพิมพ์หน้ากระดาษ (Save as PDF / Print A4)
+      setTimeout(() => {
+        window.print();
+      }, 200);
+    }
+
+    function parseApprovals(rawJson) {
+      let approvals = {};
+      try {
+        if (typeof rawJson === 'object' && rawJson !== null) {
+          approvals = rawJson;
+        } else if (typeof rawJson === 'string' && rawJson.trim() !== '') {
+          let parsed = JSON.parse(rawJson.trim());
+          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+          approvals = parsed || {};
+        }
+      } catch (e) { approvals = {}; }
+
+      const normalized = {};
+      Object.keys(approvals).forEach(k => {
+        normalized[k.replace(/\s+/g, '')] = approvals[k];
+      });
+      return normalized;
+    }
+
+    // ==================== FORM SUBMISSIONS & ACTIONS ====================
     function submitExpense(e) {
       e.preventDefault();
       const vchNo = document.getElementById('voucher-select').value;
@@ -656,7 +859,6 @@
       const finName = document.getElementById('fin-name').value;
       const finDate = document.getElementById('fin-date').value;
 
-      // อัปเดตสถานะในหน่วยความจำหน้าเว็บทันที
       const vch = appData.vouchers.find(v => v.voucher_no.toString() === vchNo.toString());
       if (vch) {
         const statusKey = Object.keys(vch).find(k => k.trim().toLowerCase().startsWith('status')) || 'status';
@@ -677,7 +879,7 @@
       });
     }
 
-    // Helpers
+    // ==================== HELPERS ====================
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
     function showFullLoader(show) {
@@ -696,6 +898,15 @@
       const d = new Date(dateStr);
       if (isNaN(d)) return dateStr;
       return d.toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+    function formatShortDate(dateStr) {
+      if (!dateStr) return '-';
+      const d = new Date(dateStr);
+      if (isNaN(d)) return dateStr;
+      const day = String(d.getDate()).padStart(2, '0');
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const year = (d.getFullYear() + 543).toString().slice(-2);
+      return `${day}-${month}-${year}`;
     }
   </script>
 </body>
