@@ -9,7 +9,6 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
     body { font-family: 'Prompt', sans-serif; background-color: #f8fafc; }
-    .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
   </style>
 </head>
 <body class="text-slate-800 pb-20 md:pb-10">
@@ -25,7 +24,12 @@
             <p class="text-xs text-indigo-200">Petty Cash & Approval System</p>
           </div>
         </div>
-        <div class="flex space-x-2">
+        <div class="flex items-center space-x-2">
+          <!-- Sync Pill Indicator (ไม่บังหน้าจอ) -->
+          <div id="sync-badge" class="hidden items-center gap-1.5 bg-indigo-900/80 text-amber-300 px-3 py-1 rounded-full text-xs font-medium border border-indigo-500">
+            <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+            <span>กำลังบันทึก...</span>
+          </div>
           <button type="button" onclick="openModal('modal-new-voucher')" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-semibold px-3 py-1.5 rounded-lg text-sm flex items-center gap-1 transition shadow">
             <i data-lucide="plus-circle" class="w-4 h-4"></i> <span class="hidden sm:inline">เปิดรอบใบสำคัญจ่ายใหม่</span><span class="sm:hidden">เปิดรอบใหม่</span>
           </button>
@@ -37,10 +41,10 @@
     </div>
   </nav>
 
-  <!-- Loading Overlay -->
-  <div id="loader" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex flex-col items-center justify-center text-white">
+  <!-- Initial Loader (แสดงเฉพาะครั้งแรกสุดที่ยังไม่มีข้อมูลในเครื่อง) -->
+  <div id="loader" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex-col items-center justify-center text-white">
     <div class="animate-spin rounded-full h-12 w-12 border-4 border-amber-400 border-t-transparent mb-3"></div>
-    <p class="font-medium">กำลังซิงค์ข้อมูลกับ Google Sheet...</p>
+    <p class="font-medium">กำลังโหลดข้อมูลครั้งแรก...</p>
   </div>
 
   <!-- Main Content -->
@@ -263,7 +267,9 @@
 
   <script>
     // *** วาง URL ของ Google Apps Script Web App ที่นี่ ***
-    const API_URL = 'https://script.google.com/macros/s/AKfycbwpNmbkVuHav-RhkHdqNWTHKWhMCP3ln3I1K01CjWlTxWVsNCieXy7tRZ8HaD82xtU/exec'; 
+    const API_URL = 'https://script.google.com/macros/library/d/1NClQX19nm2bbt0MK7QWwnfH1IKSJe20IMpAzPCwRc8r2mgBebgsi6hg5/5';
+    const CACHE_KEY = 'petty_cash_cache_v1';
+
     let appData = { departments: [], vouchers: [], expenses: [] };
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -271,50 +277,73 @@
       document.getElementById('exp-date').valueAsDate = new Date();
       document.getElementById('vch-date').valueAsDate = new Date();
       document.getElementById('fin-date').valueAsDate = new Date();
+
+      // 1. โหลดข้อมูลจาก Cache ในเครื่องมาแสดงทันที (0 วินาที)
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) {
+        try {
+          appData = JSON.parse(cached);
+          populateSelectors();
+          renderCurrentVoucher();
+        } catch (e) {}
+      } else {
+        showFullLoader(true);
+      }
+
+      // 2. ดึงข้อมูลล่าสุดจาก Google Sheet มาอัปเดตเบื้องหลัง
       fetchData();
     });
 
+    function saveToCache(data) {
+      appData = data;
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
     async function fetchData() {
-      showLoader(true);
+      setSyncStatus(true);
       try {
         const res = await fetch(API_URL);
         const data = await res.json();
         if (data.status === 'success') {
-          appData = data;
+          saveToCache(data);
           populateSelectors();
           renderCurrentVoucher();
         }
       } catch (err) {
         console.error(err);
-        alert('ไม่สามารถเชื่อมต่อฐานข้อมูลได้ กรุณาตรวจสอบ API_URL');
+        if (!localStorage.getItem(CACHE_KEY)) {
+          alert('ไม่สามารถเชื่อมต่อฐานข้อมูลได้ กรุณาตรวจสอบ API_URL');
+        }
       }
-      showLoader(false);
+      showFullLoader(false);
+      setSyncStatus(false);
     }
 
+    // ยิง POST ครั้งเดียวแล้วรับข้อมูลล่าสุดกลับมาอัปเดตทันที (ไม่ต้องยิง GET ซ้ำ)
     async function postAction(payload) {
-      showLoader(true);
+      setSyncStatus(true);
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8',
-          },
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
-        const result = await res.json();
-        if (result.status === 'error') {
-          alert('ข้อผิดพลาดจากเซิร์ฟเวอร์: ' + result.message);
+        const data = await res.json();
+        if (data.status === 'success') {
+          saveToCache(data);
+          populateSelectors();
+          renderCurrentVoucher();
+        } else if (data.status === 'error') {
+          alert('ข้อผิดพลาดจากเซิร์ฟเวอร์: ' + data.message);
         }
-        await fetchData();
       } catch (err) {
         console.error(err);
         alert('เกิดข้อผิดพลาดในการบันทึกข้อมูล: ' + err.message);
-        showLoader(false);
       }
+      setSyncStatus(false);
     }
 
     function populateSelectors() {
-      // Populate Vouchers
       const vchSelect = document.getElementById('voucher-select');
       const currentVal = vchSelect.value;
       vchSelect.innerHTML = '';
@@ -334,7 +363,6 @@
         }
       }
 
-      // Populate Departments in Expense Form & Modal
       const deptSelect = document.getElementById('exp-dept');
       const deptList = document.getElementById('dept-list');
       deptSelect.innerHTML = '';
@@ -371,7 +399,6 @@
       const cleanStatus = (voucher.status || '').toString().trim().toUpperCase();
       const isClosed = cleanStatus === 'CLOSED';
 
-      // Update Header Info
       document.getElementById('disp-date').textContent = formatDate(voucher.withdraw_date);
       document.getElementById('disp-creator').textContent = `ผู้ถือเงิน: ${voucher.creator_name}`;
       document.getElementById('disp-budget').innerHTML = `${formatMoney(voucher.total_budget)} <span class="text-sm font-normal">บาท</span>`;
@@ -379,7 +406,6 @@
       document.getElementById('disp-remain').innerHTML = `${formatMoney(voucher.return_amount)} <span class="text-sm font-normal">บาท</span>`;
       document.getElementById('modal-return-amount').textContent = `${formatMoney(voucher.return_amount)} บาท`;
 
-      // Status Badge & Lock controls if closed
       const badge = document.getElementById('voucher-status-badge');
       const btnAddExp = document.getElementById('btn-add-expense');
       const btnCloseVch = document.getElementById('btn-close-voucher');
@@ -398,7 +424,6 @@
         finInfo.classList.add('hidden');
       }
 
-      // Filter Expenses
       const items = appData.expenses.filter(e => e.voucher_no.toString() === vchNo.toString());
       if (items.length === 0) {
         container.innerHTML = '<div class="text-center py-12 text-slate-400 bg-white rounded-2xl border border-dashed">ยังไม่มีรายการเบิกจ่ายในใบสำคัญจ่ายนี้</div>';
@@ -406,7 +431,6 @@
         return;
       }
 
-      // Render Expense Cards
       container.innerHTML = items.map((item, idx) => {
         let approvals = {};
         try {
@@ -418,11 +442,8 @@
             if (typeof parsed === 'string') parsed = JSON.parse(parsed);
             approvals = parsed || {};
           }
-        } catch (e) {
-          approvals = {};
-        }
+        } catch (e) { approvals = {}; }
 
-        // Normalize keys to prevent whitespace mismatch
         const normalizedApprovals = {};
         Object.keys(approvals).forEach(k => {
           normalizedApprovals[k.replace(/\s+/g, '')] = approvals[k];
@@ -432,13 +453,7 @@
           const displayDeptName = d.dept_name.toString().trim();
           const lookupKey = displayDeptName.replace(/\s+/g, '');
           const val = normalizedApprovals[lookupKey];
-          
-          const isChecked = (
-            val === true || 
-            val === 1 || 
-            String(val).toLowerCase().trim() === 'true' ||
-            String(val).toLowerCase().trim() === 'ture'
-          );
+          const isChecked = (val === true || val === 1 || String(val).toLowerCase().trim() === 'true' || String(val).toLowerCase().trim() === 'ture');
 
           return `
             <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border select-none transition cursor-pointer ${
@@ -460,8 +475,6 @@
         return `
           <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 hover:border-indigo-200 transition">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              
-              <!-- Left: Item Details -->
               <div class="space-y-1 flex-1">
                 <div class="flex items-start gap-2">
                   <span class="bg-indigo-100 text-indigo-800 text-xs font-bold px-2 py-0.5 rounded-md mt-0.5">#${idx + 1}</span>
@@ -475,7 +488,6 @@
                 </div>
               </div>
 
-              <!-- Middle: Amount + Edit Button -->
               <div class="pl-7 lg:pl-0 lg:text-right flex items-center lg:justify-end gap-2">
                 <div>
                   <span class="text-lg font-bold text-slate-900">${formatMoney(item.amount)}</span>
@@ -488,14 +500,12 @@
                 ` : ''}
               </div>
 
-              <!-- Right: Department Approval Checkboxes -->
               <div class="pl-7 lg:pl-4 lg:border-l border-slate-100">
                 <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1.5">บอร์ดบริหาร / ฝ่ายอนุญาต:</p>
                 <div class="flex flex-wrap gap-1.5">
                   ${deptButtons}
                 </div>
               </div>
-
             </div>
           </div>
         `;
@@ -504,25 +514,37 @@
       lucide.createIcons();
     }
 
-    // Form Submissions & Actions
+    // Optimistic UI Updates (แสดงผลทันทีก่อนรอเซิร์ฟเวอร์)
     function submitExpense(e) {
       e.preventDefault();
       const vchNo = document.getElementById('voucher-select').value;
       if (!vchNo) return alert('กรุณาเลือกใบสำคัญจ่ายก่อน');
 
-      postAction({
-        action: 'ADD_EXPENSE',
+      const newExp = {
+        expense_id: 'TEMP-' + Date.now(),
         voucher_no: vchNo,
         item_desc: document.getElementById('exp-desc').value,
-        amount: document.getElementById('exp-amount').value,
+        amount: Number(document.getElementById('exp-amount').value),
         request_date: document.getElementById('exp-date').value,
         requester: document.getElementById('exp-requester').value,
         dept_name: document.getElementById('exp-dept').value,
-        remark: document.getElementById('exp-remark').value
-      });
+        remark: document.getElementById('exp-remark').value,
+        approvals_json: {}
+      };
+
+      // แสดงรายการใหม่บนหน้าจอทันที
+      appData.expenses.push(newExp);
+      const vch = appData.vouchers.find(v => v.voucher_no.toString() === vchNo.toString());
+      if (vch) {
+        vch.total_spent = Number(vch.total_spent || 0) + newExp.amount;
+        vch.return_amount = Number(vch.total_budget || 0) - vch.total_spent;
+      }
+      renderCurrentVoucher();
       e.target.reset();
       document.getElementById('exp-date').valueAsDate = new Date();
       closeModal('modal-add-expense');
+
+      postAction({ action: 'ADD_EXPENSE', ...newExp });
     }
 
     function openEditExpenseModal(expenseId) {
@@ -538,44 +560,65 @@
 
     function submitEditExpense(e) {
       e.preventDefault();
+      const expId = document.getElementById('edit-exp-id').value;
+      const newAmt = Number(document.getElementById('edit-exp-amount').value);
+      const newRemark = document.getElementById('edit-exp-remark').value;
+
+      // อัปเดตยอดเงินบนหน้าจอทันที
+      const item = appData.expenses.find(x => x.expense_id === expId);
+      if (item) {
+        const diff = newAmt - Number(item.amount || 0);
+        item.amount = newAmt;
+        item.remark = newRemark;
+        const vch = appData.vouchers.find(v => v.voucher_no.toString() === item.voucher_no.toString());
+        if (vch) {
+          vch.total_spent = Number(vch.total_spent || 0) + diff;
+          vch.return_amount = Number(vch.total_budget || 0) - vch.total_spent;
+        }
+        renderCurrentVoucher();
+      }
+      closeModal('modal-edit-expense');
+
       postAction({
         action: 'EDIT_EXPENSE',
-        expense_id: document.getElementById('edit-exp-id').value,
-        amount: document.getElementById('edit-exp-amount').value,
-        remark: document.getElementById('edit-exp-remark').value
+        expense_id: expId,
+        amount: newAmt,
+        remark: newRemark
       });
-      closeModal('modal-edit-expense');
     }
 
     function submitNewVoucher(e) {
       e.preventDefault();
-      postAction({
+      const payload = {
         action: 'CREATE_VOUCHER',
         voucher_no: document.getElementById('vch-no').value,
         withdraw_date: document.getElementById('vch-date').value,
-        total_budget: document.getElementById('vch-budget').value,
+        total_budget: Number(document.getElementById('vch-budget').value),
         creator_name: document.getElementById('vch-creator').value
-      });
+      };
       e.target.reset();
       closeModal('modal-new-voucher');
+      postAction(payload);
     }
 
     function submitAddDept(e) {
       e.preventDefault();
-      postAction({
-        action: 'ADD_DEPT',
-        dept_name: document.getElementById('new-dept-name').value.trim()
-      });
+      const name = document.getElementById('new-dept-name').value.trim();
+      if (!name) return;
       document.getElementById('new-dept-name').value = '';
+      postAction({ action: 'ADD_DEPT', dept_name: name });
     }
 
     function deleteDept(deptId) {
       if (confirm('ยืนยันการลบฝ่ายนี้?')) {
+        appData.departments = appData.departments.filter(d => d.dept_id !== deptId);
+        populateSelectors();
+        renderCurrentVoucher();
         postAction({ action: 'DELETE_DEPT', dept_id: deptId });
       }
     }
 
-    async function handleCheckboxToggle(expenseId, deptName, checkboxEl) {
+    function handleCheckboxToggle(expenseId, deptName, checkboxEl) {
       const label = checkboxEl.closest('label');
       if (checkboxEl.checked) {
         label.classList.remove('bg-white', 'text-slate-600', 'border-slate-300');
@@ -585,7 +628,18 @@
         label.classList.add('bg-white', 'text-slate-600', 'border-slate-300');
       }
 
-      await postAction({
+      // อัปเดตค่าในหน่วยความจำหน้าเว็บทันที
+      const item = appData.expenses.find(e => e.expense_id === expenseId);
+      if (item) {
+        if (typeof item.approvals_json !== 'object' || item.approvals_json === null) {
+          item.approvals_json = {};
+        }
+        item.approvals_json[deptName] = checkboxEl.checked;
+        saveToCache(appData);
+      }
+
+      // ส่งบันทึกลง Sheet เบื้องหลังแบบไม่บล็อกหน้าจอ
+      postAction({
         action: 'TOGGLE_APPROVAL',
         expense_id: expenseId,
         dept_name: deptName
@@ -595,19 +649,29 @@
     function submitCloseVoucher(e) {
       e.preventDefault();
       const vchNo = document.getElementById('voucher-select').value;
-      postAction({
+      const payload = {
         action: 'CLOSE_VOUCHER',
         voucher_no: vchNo,
         finance_ack_by: document.getElementById('fin-name').value,
         finance_ack_date: document.getElementById('fin-date').value
-      });
+      };
       closeModal('modal-close-voucher');
+      postAction(payload);
     }
 
     // Helpers
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-    function showLoader(show) { document.getElementById('loader').classList.toggle('hidden', !show); }
+    function showFullLoader(show) {
+      const el = document.getElementById('loader');
+      el.classList.toggle('hidden', !show);
+      el.classList.toggle('flex', show);
+    }
+    function setSyncStatus(isSyncing) {
+      const badge = document.getElementById('sync-badge');
+      badge.classList.toggle('hidden', !isSyncing);
+      badge.classList.toggle('inline-flex', isSyncing);
+    }
     function formatMoney(num) { return Number(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function formatDate(dateStr) {
       if (!dateStr) return '-';
