@@ -268,7 +268,7 @@
   <script>
     // *** วาง URL ของ Google Apps Script Web App ที่นี่ ***
     const API_URL = 'https://script.google.com/macros/s/AKfycbwpNmbkVuHav-RhkHdqNWTHKWhMCP3ln3I1K01CjWlTxWVsNCieXy7tRZ8HaD82xtU/exec';
-    const CACHE_KEY = 'petty_cash_cache_v1';
+    const CACHE_KEY = 'petty_cash_cache_v2';
 
     let appData = { departments: [], vouchers: [], expenses: [] };
 
@@ -319,7 +319,7 @@
       setSyncStatus(false);
     }
 
-    // ยิง POST ครั้งเดียวแล้วรับข้อมูลล่าสุดกลับมาอัปเดตทันที (ไม่ต้องยิง GET ซ้ำ)
+    // ยิง POST ครั้งเดียวแล้วรับข้อมูลล่าสุดกลับมาอัปเดตทันที
     async function postAction(payload) {
       setSyncStatus(true);
       try {
@@ -343,6 +343,14 @@
       setSyncStatus(false);
     }
 
+    // ฟังก์ชันอ่านค่า status แบบยืดหยุ่น (รองรับแม้หัวตารางใน Sheet มีข้อความวงเล็บต่อท้าย)
+    function getVoucherStatus(v) {
+      if (!v) return 'OPEN';
+      const statusKey = Object.keys(v).find(k => k.trim().toLowerCase().startsWith('status'));
+      const rawVal = statusKey ? v[statusKey] : '';
+      return (rawVal || '').toString().trim().toUpperCase();
+    }
+
     function populateSelectors() {
       const vchSelect = document.getElementById('voucher-select');
       const currentVal = vchSelect.value;
@@ -353,7 +361,7 @@
         [...appData.vouchers].reverse().forEach(v => {
           const opt = document.createElement('option');
           opt.value = v.voucher_no;
-          const cleanStatus = (v.status || '').toString().trim().toUpperCase();
+          const cleanStatus = getVoucherStatus(v);
           const statusLabel = cleanStatus === 'CLOSED' ? 'ปิดยอดแล้ว' : 'กำลังใช้งาน';
           opt.textContent = `เลขที่ ${v.voucher_no} (${statusLabel})`;
           vchSelect.appendChild(opt);
@@ -396,11 +404,11 @@
         return;
       }
 
-      const cleanStatus = (voucher.status || '').toString().trim().toUpperCase();
+      const cleanStatus = getVoucherStatus(voucher);
       const isClosed = cleanStatus === 'CLOSED';
 
       document.getElementById('disp-date').textContent = formatDate(voucher.withdraw_date);
-      document.getElementById('disp-creator').textContent = `ผู้ถือเงิน: ${voucher.creator_name}`;
+      document.getElementById('disp-creator').textContent = `ผู้ถือเงิน: ${voucher.creator_name || '-'}`;
       document.getElementById('disp-budget').innerHTML = `${formatMoney(voucher.total_budget)} <span class="text-sm font-normal">บาท</span>`;
       document.getElementById('disp-spent').innerHTML = `${formatMoney(voucher.total_spent)} <span class="text-sm font-normal">บาท</span>`;
       document.getElementById('disp-remain').innerHTML = `${formatMoney(voucher.return_amount)} <span class="text-sm font-normal">บาท</span>`;
@@ -416,7 +424,7 @@
         btnAddExp.classList.add('hidden');
         btnCloseVch.classList.add('hidden');
         finInfo.classList.remove('hidden');
-        finInfo.innerHTML = `<strong>ฝ่ายการเงินรับทราบแล้ว:</strong> ${voucher.finance_ack_by} (วันที่ ${formatDate(voucher.finance_ack_date)}) — นำส่งคืนเงินคงเหลือเรียบร้อยแล้ว`;
+        finInfo.innerHTML = `<strong>ฝ่ายการเงินรับทราบแล้ว:</strong> ${voucher.finance_ack_by || '-'} (วันที่ ${formatDate(voucher.finance_ack_date)}) — นำส่งคืนเงินคงเหลือเรียบร้อยแล้ว`;
       } else {
         badge.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> เปิดใช้งาน (กำลังเบิกจ่าย)</span>`;
         btnAddExp.classList.remove('hidden');
@@ -532,7 +540,6 @@
         approvals_json: {}
       };
 
-      // แสดงรายการใหม่บนหน้าจอทันที
       appData.expenses.push(newExp);
       const vch = appData.vouchers.find(v => v.voucher_no.toString() === vchNo.toString());
       if (vch) {
@@ -564,7 +571,6 @@
       const newAmt = Number(document.getElementById('edit-exp-amount').value);
       const newRemark = document.getElementById('edit-exp-remark').value;
 
-      // อัปเดตยอดเงินบนหน้าจอทันที
       const item = appData.expenses.find(x => x.expense_id === expId);
       if (item) {
         const diff = newAmt - Number(item.amount || 0);
@@ -628,7 +634,6 @@
         label.classList.add('bg-white', 'text-slate-600', 'border-slate-300');
       }
 
-      // อัปเดตค่าในหน่วยความจำหน้าเว็บทันที
       const item = appData.expenses.find(e => e.expense_id === expenseId);
       if (item) {
         if (typeof item.approvals_json !== 'object' || item.approvals_json === null) {
@@ -638,7 +643,6 @@
         saveToCache(appData);
       }
 
-      // ส่งบันทึกลง Sheet เบื้องหลังแบบไม่บล็อกหน้าจอ
       postAction({
         action: 'TOGGLE_APPROVAL',
         expense_id: expenseId,
@@ -649,14 +653,28 @@
     function submitCloseVoucher(e) {
       e.preventDefault();
       const vchNo = document.getElementById('voucher-select').value;
-      const payload = {
+      const finName = document.getElementById('fin-name').value;
+      const finDate = document.getElementById('fin-date').value;
+
+      // อัปเดตสถานะในหน่วยความจำหน้าเว็บทันที
+      const vch = appData.vouchers.find(v => v.voucher_no.toString() === vchNo.toString());
+      if (vch) {
+        const statusKey = Object.keys(vch).find(k => k.trim().toLowerCase().startsWith('status')) || 'status';
+        vch[statusKey] = 'CLOSED';
+        vch.finance_ack_by = finName;
+        vch.finance_ack_date = finDate;
+        saveToCache(appData);
+        populateSelectors();
+        renderCurrentVoucher();
+      }
+
+      closeModal('modal-close-voucher');
+      postAction({
         action: 'CLOSE_VOUCHER',
         voucher_no: vchNo,
-        finance_ack_by: document.getElementById('fin-name').value,
-        finance_ack_date: document.getElementById('fin-date').value
-      };
-      closeModal('modal-close-voucher');
-      postAction(payload);
+        finance_ack_by: finName,
+        finance_ack_date: finDate
+      });
     }
 
     // Helpers
