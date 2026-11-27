@@ -323,11 +323,14 @@ async function postAction(payload) {
       if (appData.vouchers.length === 0) {
         vchSelect.innerHTML = '<option value="">-- ยังไม่มีใบสำคัญจ่าย กรุณาเปิดรอบใหม่ --</option>';
       } else {
-        // เรียงจากล่าสุดไปเก่าสุด
+       // เรียงจากล่าสุดไปเก่าสุด
         [...appData.vouchers].reverse().forEach(v => {
           const opt = document.createElement('option');
           opt.value = v.voucher_no;
-          opt.textContent = `เลขที่ ${v.voucher_no} (${v.status === 'OPEN' ? 'กำลังใช้งาน' : 'ปิดยอดแล้ว'})`;
+          // ตัดช่องว่างส่วนเกินและแปลงเป็นตัวพิมพ์ใหญ่ก่อนตรวจสอบ
+          const cleanStatus = (v.status || '').toString().trim().toUpperCase();
+          const statusLabel = cleanStatus === 'CLOSED' ? 'ปิดยอดแล้ว' : 'กำลังใช้งาน';
+          opt.textContent = `เลขที่ ${v.voucher_no} (${statusLabel})`;
           vchSelect.appendChild(opt);
         });
         if (currentVal && appData.vouchers.some(v => v.voucher_no.toString() === currentVal)) {
@@ -368,8 +371,8 @@ async function postAction(payload) {
         return;
       }
 
-      const isClosed = voucher.status === 'CLOSED';
-
+      const cleanStatus = (voucher.status || '').toString().trim().toUpperCase();
+      const isClosed = cleanStatus === 'CLOSED';
       // Update Header Info
       document.getElementById('disp-date').textContent = formatDate(voucher.withdraw_date);
       document.getElementById('disp-creator').textContent = `ผู้ถือเงิน: ${voucher.creator_name}`;
