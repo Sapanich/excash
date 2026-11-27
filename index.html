@@ -405,23 +405,40 @@ async function postAction(payload) {
         return;
       }
 
-      // Render Expense Cards (Mobile-first & Clean Desktop Layout)
+     // Render Expense Cards (Mobile-first & Clean Desktop Layout)
       container.innerHTML = items.map((item, idx) => {
         let approvals = {};
-        try { approvals = JSON.parse(item.approvals_json || '{}'); } catch (e) {}
+        try {
+          if (typeof item.approvals_json === 'object' && item.approvals_json !== null) {
+            approvals = item.approvals_json;
+          } else if (typeof item.approvals_json === 'string' && item.approvals_json.trim() !== '') {
+            approvals = JSON.parse(item.approvals_json);
+          }
+        } catch (e) {
+          console.error('JSON Parse Error:', item.approvals_json, e);
+        }
+
+        // สร้าง Map ของชื่อฝ่ายที่ตัดช่องว่างออกแล้ว เพื่อป้องกันปัญหาชื่อไม่ตรงกัน
+        const normalizedApprovals = {};
+        Object.keys(approvals).forEach(key => {
+          normalizedApprovals[key.trim()] = approvals[key];
+        });
 
         const deptButtons = appData.departments.map(d => {
-          const isApproved = !!approvals[d.dept_name];
+          const cleanDeptName = d.dept_name.toString().trim();
+          const val = normalizedApprovals[cleanDeptName];
+          const isApproved = val === true || val === 'true' || val === 1;
+
           return `
             <button 
-              ${isClosed ? 'disabled' : `onclick="toggleApproval('${item.expense_id}', '${d.dept_name}')"`}
+              ${isClosed ? 'disabled' : `onclick="toggleApproval('${item.expense_id}', '${cleanDeptName}')"`}
               class="px-2.5 py-1 rounded-lg text-xs font-medium border transition flex items-center gap-1 ${
                 isApproved 
                   ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' 
                   : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
               } ${isClosed ? 'opacity-75 cursor-not-allowed' : ''}">
               <i data-lucide="${isApproved ? 'check-square' : 'square'}" class="w-3.5 h-3.5"></i>
-              ${d.dept_name}
+              ${cleanDeptName}
             </button>
           `;
         }).join('');
