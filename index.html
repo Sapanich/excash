@@ -405,40 +405,50 @@ async function postAction(payload) {
         return;
       }
 
-     // Render Expense Cards (Mobile-first & Clean Desktop Layout)
+    // Render Expense Cards (Mobile-first & Clean Desktop Layout)
       container.innerHTML = items.map((item, idx) => {
         let approvals = {};
         try {
-          if (typeof item.approvals_json === 'object' && item.approvals_json !== null) {
-            approvals = item.approvals_json;
-          } else if (typeof item.approvals_json === 'string' && item.approvals_json.trim() !== '') {
-            approvals = JSON.parse(item.approvals_json);
+          let raw = item.approvals_json;
+          if (typeof raw === 'object' && raw !== null) {
+            approvals = raw;
+          } else if (typeof raw === 'string' && raw.trim() !== '') {
+            // ล้างอักขระพิเศษหรือเครื่องหมายคำพูดซ้อนที่อาจติดมาจาก Sheet
+            let cleanStr = raw.trim().replace(/[\u200B-\u200D\uFEFF]/g, '');
+            approvals = JSON.parse(cleanStr);
           }
         } catch (e) {
           console.error('JSON Parse Error:', item.approvals_json, e);
         }
 
-        // สร้าง Map ของชื่อฝ่ายที่ตัดช่องว่างออกแล้ว เพื่อป้องกันปัญหาชื่อไม่ตรงกัน
+        // สร้าง Map ของชื่อฝ่ายที่ตัดช่องว่างและอักขระพิเศษออกทั้งหมด
         const normalizedApprovals = {};
         Object.keys(approvals).forEach(key => {
-          normalizedApprovals[key.trim()] = approvals[key];
+          const cleanKey = key.replace(/\s+/g, '').replace(/[\u200B-\u200D\uFEFF]/g, '');
+          normalizedApprovals[cleanKey] = approvals[key];
         });
 
+        // ไอคอน SVG ติ๊กถูก และ กล่องสี่เหลี่ยม (แสดงผลทันที 100%)
+        const iconChecked = `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>`;
+        const iconUnchecked = `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>`;
+
         const deptButtons = appData.departments.map(d => {
-          const cleanDeptName = d.dept_name.toString().trim();
-          const val = normalizedApprovals[cleanDeptName];
-          const isApproved = val === true || val === 'true' || val === 1;
+          const displayDeptName = d.dept_name.toString().trim();
+          const lookupKey = displayDeptName.replace(/\s+/g, '').replace(/[\u200B-\u200D\uFEFF]/g, '');
+          const val = normalizedApprovals[lookupKey];
+          const isApproved = (val === true || val === 'true' || val === 1 || val === 'TRUE');
 
           return `
             <button 
-              ${isClosed ? 'disabled' : `onclick="toggleApproval('${item.expense_id}', '${cleanDeptName}')"`}
-              class="px-2.5 py-1 rounded-lg text-xs font-medium border transition flex items-center gap-1 ${
+              type="button"
+              ${isClosed ? 'disabled' : `onclick="toggleApproval('${item.expense_id}', '${displayDeptName}')"`}
+              class="px-3 py-1.5 rounded-lg text-xs font-medium border transition flex items-center gap-1.5 ${
                 isApproved 
                   ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' 
                   : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
               } ${isClosed ? 'opacity-75 cursor-not-allowed' : ''}">
-              <i data-lucide="${isApproved ? 'check-square' : 'square'}" class="w-3.5 h-3.5"></i>
-              ${cleanDeptName}
+              ${isApproved ? iconChecked : iconUnchecked}
+              <span>${displayDeptName}</span>
             </button>
           `;
         }).join('');
@@ -461,14 +471,14 @@ async function postAction(payload) {
                 </div>
               </div>
 
-            <!-- Middle: Amount + Edit Button -->
+              <!-- Middle: Amount + Edit Button -->
               <div class="pl-7 lg:pl-0 lg:text-right flex items-center lg:justify-end gap-2">
                 <div>
                   <span class="text-lg font-bold text-slate-900">${formatMoney(item.amount)}</span>
                   <span class="text-xs text-slate-500"> บาท</span>
                 </div>
                 ${!isClosed ? `
-                  <button onclick="openEditExpenseModal('${item.expense_id}')" title="แก้ไขจำนวนเงินตามที่ใช้จริง" class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition border border-transparent hover:border-indigo-200">
+                  <button type="button" onclick="openEditExpenseModal('${item.expense_id}')" title="แก้ไขจำนวนเงินตามที่ใช้จริง" class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition border border-transparent hover:border-indigo-200">
                     <i data-lucide="pencil" class="w-4 h-4"></i>
                   </button>
                 ` : ''}
