@@ -311,7 +311,7 @@
   <script>
     // *** วาง URL ของ Google Apps Script Web App ที่นี่ ***
     const API_URL = 'https://script.google.com/macros/s/AKfycbwpNmbkVuHav-RhkHdqNWTHKWhMCP3ln3I1K01CjWlTxWVsNCieXy7tRZ8HaD82xtU/exec';
-    const CACHE_KEY = 'petty_cash_cache_v4';
+    const CACHE_KEY = 'petty_cash_cache_v5';
 
     let appData = { departments: [], vouchers: [], expenses: [] };
 
@@ -495,9 +495,11 @@
       container.innerHTML = items.map((item, idx) => {
         let approvals = parseApprovals(item.approvals_json);
 
-        const deptButtons = appData.departments.map(d => {
-          const displayDeptName = d.dept_name.toString().trim();
-          const lookupKey = displayDeptName.replace(/\s+/g, '');
+        // กำหนดหัวข้อ Checkbox 3 ขั้นตอน
+        const approvalSteps = ['ผู้จัดการอนุมัติ', 'การเงินรับทราบ', 'เบิกจ่ายเงินแล้ว'];
+
+        const statusCheckboxes = approvalSteps.map(stepName => {
+          const lookupKey = stepName.replace(/\s+/g, '');
           const val = approvals[lookupKey];
           const isChecked = (val === true || val === 1 || String(val).toLowerCase().trim() === 'true' || String(val).toLowerCase().trim() === 'ture');
 
@@ -511,9 +513,9 @@
                 type="checkbox" 
                 class="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
                 ${isChecked ? 'checked' : ''} 
-                ${isClosed ? 'disabled' : `onchange="handleCheckboxToggle('${item.expense_id}', '${displayDeptName}', this)"`}
+                ${isClosed ? 'disabled' : `onchange="handleCheckboxToggle('${item.expense_id}', '${stepName}', this)"`}
               >
-              <span>${displayDeptName}</span>
+              <span>${stepName}</span>
             </label>
           `;
         }).join('');
@@ -549,7 +551,7 @@
               <div class="pl-7 lg:pl-4 lg:border-l border-slate-100">
                 <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1.5">บอร์ดบริหาร / ฝ่ายอนุญาต:</p>
                 <div class="flex flex-wrap gap-1.5">
-                  ${deptButtons}
+                 ${statusCheckboxes}
                 </div>
               </div>
             </div>
