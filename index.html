@@ -583,7 +583,7 @@
     }
 
     // ==================== GENERATE & PRINT A4 REPORT ====================
-    // mode: 'LATEST' = รายงานรายการเบิกจ่ายล่าสุด (ไม่มีส่วนลงนาม), 'FINAL' = รายงานปิดยอดส่งคืนฉบับสมบูรณ์ (มีส่วนลงนาม)
+    // mode: 'LATEST' = รายงานรายการเบิกจ่ายล่าสุด (พิมพ์ได้ตลอด), 'FINAL' = รายงานปิดยอดส่งคืนฉบับสมบูรณ์
     function printA4Report(mode = 'FINAL') {
       const vchNo = document.getElementById('voucher-select').value;
       const voucher = appData.vouchers.find(v => v.voucher_no.toString() === vchNo.toString());
@@ -644,67 +644,6 @@
         ? `พิมพ์ข้อมูลล่าสุด ณ วันที่: <strong>${formatDate(new Date())}</strong> (อยู่ระหว่างดำเนินการ)`
         : `ปิดยอดวันที่: <strong>${formatDate(voucher.finance_ack_date)}</strong>`;
 
-      // ส่วนลงนาม (แสดงเฉพาะโหมด FINAL / ปิดยอดแล้วเท่านั้น)
-      const signaturesSectionHtml = isLatestMode ? '' : `
-          <!-- บอร์ดบริหาร / ฝ่ายรับทราบการเบิกจ่าย (แถวเดียว 4 ช่อง ต่อท้ายตาราง) -->
-          <div class="mt-4">
-            <table class="w-full border-collapse border border-black text-xs table-fixed">
-              <thead>
-                <tr>
-                  <th colspan="4" class="border border-black px-2 py-1.5 text-center font-bold bg-amber-100 text-sm">
-                    บอร์ดบริหาร / ฝ่ายรับทราบการเบิกจ่าย
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td class="border border-black px-1.5 py-2.5 text-center align-top">
-                    <div class="font-bold text-xs h-8 flex items-center justify-center">ฝ่ายวิชาการ</div>
-                    <div class="mt-7 mb-1 whitespace-nowrap">ลงชื่อ ......................................</div>
-                    <div class="font-semibold text-[11px] whitespace-nowrap">(นางรัตนา ธนสุนทรกูร)</div>
-                  </td>
-                  <td class="border border-black px-1.5 py-2.5 text-center align-top">
-                    <div class="font-bold text-xs h-8 flex items-center justify-center">ฝ่ายอำนวยการ</div>
-                    <div class="mt-7 mb-1 whitespace-nowrap">ลงชื่อ ......................................</div>
-                    <div class="font-semibold text-[11px] whitespace-nowrap">(นางสาววรมา โพธามิกเกษม)</div>
-                  </td>
-                  <td class="border border-black px-1.5 py-2.5 text-center align-top">
-                    <div class="font-bold text-[11px] leading-tight h-8 flex items-center justify-center">ฝ่ายแนะแนวการศึกษาและอาชีพ</div>
-                    <div class="mt-7 mb-1 whitespace-nowrap">ลงชื่อ ......................................</div>
-                    <div class="font-semibold text-[11px] whitespace-nowrap">(นายณัฐวุฒิ ฟังเร็ว)</div>
-                  </td>
-                  <td class="border border-black px-1.5 py-2.5 text-center align-top">
-                    <div class="font-bold text-[11px] leading-tight h-8 flex items-center justify-center">ผู้จัดการ / ฝ่ายพัฒนาศักยภาพนักศึกษา</div>
-                    <div class="mt-7 mb-1 whitespace-nowrap">ลงชื่อ ......................................</div>
-                    <div class="font-semibold text-[11px] whitespace-nowrap">(นางสาวพัชรี บุญบารมี)</div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- ส่วนลงนาม ผู้จัดการ และ หัวหน้างานบัญชี / การเงิน -->
-          <div class="grid grid-cols-2 gap-8 mt-6 pt-2 text-xs">
-            <!-- Left: Creator / Manager -->
-            <div class="text-center space-y-1.5">
-              <div class="h-10"></div>
-              <p>ลงชื่อ ..........................................................................</p>
-              <p class="font-bold text-sm">( ${voucher.creator_name || '......................................................'} )</p>
-              <p class="font-semibold">ตำแหน่ง ผู้จัดการ</p>
-              <p class="text-[11px] text-gray-600">วันที่ ${formatDate(voucher.withdraw_date)}</p>
-            </div>
-
-            <!-- Right: Head of Accounting / Finance -->
-            <div class="text-center space-y-1.5">
-              <div class="h-10"></div>
-              <p>ลงชื่อ ..........................................................................</p>
-              <p class="font-bold text-sm">( ${voucher.finance_ack_by || '......................................................'} )</p>
-              <p class="font-semibold">ตำแหน่ง หัวหน้างานบัญชี / การเงิน</p>
-              <p class="text-[11px] text-gray-600">วันที่ ${voucher.finance_ack_date ? formatDate(voucher.finance_ack_date) : '....... / ....... / .......'}</p>
-            </div>
-          </div>
-      `;
-
       const printArea = document.getElementById('print-area');
       printArea.innerHTML = `
         <div class="w-full">
@@ -761,11 +700,7 @@
             </tfoot>
           </table>
 
-          ${signaturesSectionHtml}
-        </div>
-      `;
-
-         <!-- บอร์ดบริหาร / ฝ่ายรับทราบการเบิกจ่าย (แถวเดียว 4 ช่อง ต่อท้ายตาราง) -->
+          <!-- บอร์ดบริหาร / ฝ่ายรับทราบการเบิกจ่าย (แถวเดียว 4 ช่อง ต่อท้ายตาราง) -->
           <div class="mt-4">
             <table class="w-full border-collapse border border-black text-xs table-fixed">
               <thead>
