@@ -582,8 +582,8 @@
       lucide.createIcons();
     }
 
-    // ==================== GENERATE & PRINT A4 REPORT ====================
-    // mode: 'LATEST' = รายงานรายการเบิกจ่ายล่าสุด (พิมพ์ได้ตลอด), 'FINAL' = รายงานปิดยอดส่งคืนฉบับสมบูรณ์
+   // ==================== GENERATE & PRINT A4 REPORT ====================
+    // mode: 'LATEST' = รายงานรายการเบิกจ่ายล่าสุด (ไม่มีส่วนลงนาม), 'FINAL' = รายงานปิดยอดส่งคืนฉบับสมบูรณ์ (มีส่วนลงนาม)
     function printA4Report(mode = 'FINAL') {
       const vchNo = document.getElementById('voucher-select').value;
       const voucher = appData.vouchers.find(v => v.voucher_no.toString() === vchNo.toString());
@@ -592,45 +592,31 @@
       const items = appData.expenses.filter(e => e.voucher_no.toString() === vchNo.toString());
       const isLatestMode = mode === 'LATEST';
       
-      // สร้างแถวรายการ
+      // สร้างแถวรายการ (5 คอลัมน์หลัก)
       const minRows = Math.max(12, items.length);
       let rowsHtml = '';
 
       for (let i = 0; i < minRows; i++) {
         const item = items[i];
         if (item) {
-          const approvals = parseApprovals(item.approvals_json);
-          const checkMark = (key) => {
-            const v = approvals[key.replace(/\s+/g, '')];
-            return (v === true || v === 1 || String(v).toLowerCase().trim() === 'true' || String(v).toLowerCase().trim() === 'ture') ? '✓' : '';
-          };
-
           const descWithRemark = item.remark ? `${item.item_desc} <span class="text-xs text-gray-600">(${item.remark})</span>` : item.item_desc;
           rowsHtml += `
             <tr>
-              <td class="border border-black px-1.5 py-1 text-center text-xs">${i + 1}</td>
-              <td class="border border-black px-2 py-1 text-xs leading-snug">${descWithRemark}</td>
-              <td class="border border-black px-2 py-1 text-right text-xs font-semibold">${formatMoney(item.amount)}</td>
-              <td class="border border-black px-1.5 py-1 text-center text-xs">${item.requester || '-'}</td>
-              <td class="border border-black px-1.5 py-1 text-center text-xs whitespace-nowrap">${formatShortDate(item.request_date)}</td>
-              <td class="border border-black px-1 py-1 text-center text-xs font-bold text-emerald-700">${checkMark('ผู้จัดการอนุมัติ')}</td>
-              <td class="border border-black px-1 py-1 text-center text-xs font-bold text-emerald-700">${checkMark('การเงินรับทราบ')}</td>
-              <td class="border border-black px-1 py-1 text-center text-xs font-bold text-emerald-700">${checkMark('เบิกจ่ายเงินแล้ว')}</td>
-              <td class="border border-black px-1 py-1 text-center text-xs font-bold text-orange-600">${checkMark('นำส่งบิล/หลักฐาน')}</td>
+              <td class="border border-black px-2 py-1 text-center text-xs">${i + 1}</td>
+              <td class="border border-black px-2.5 py-1 text-xs leading-snug">${descWithRemark}</td>
+              <td class="border border-black px-2.5 py-1 text-right text-xs font-semibold">${formatMoney(item.amount)}</td>
+              <td class="border border-black px-2 py-1 text-center text-xs">${item.requester || '-'}</td>
+              <td class="border border-black px-2 py-1 text-center text-xs whitespace-nowrap">${formatShortDate(item.request_date)}</td>
             </tr>
           `;
         } else {
           rowsHtml += `
             <tr>
-              <td class="border border-black px-1.5 py-1 text-center text-xs text-gray-400">${i + 1}</td>
-              <td class="border border-black px-2 py-1 text-xs">&nbsp;</td>
+              <td class="border border-black px-2 py-1 text-center text-xs text-gray-400">${i + 1}</td>
+              <td class="border border-black px-2.5 py-1 text-xs">&nbsp;</td>
+              <td class="border border-black px-2.5 py-1 text-xs"></td>
               <td class="border border-black px-2 py-1 text-xs"></td>
-              <td class="border border-black px-1.5 py-1 text-xs"></td>
-              <td class="border border-black px-1.5 py-1 text-xs"></td>
-              <td class="border border-black px-1 py-1 text-xs"></td>
-              <td class="border border-black px-1 py-1 text-xs"></td>
-              <td class="border border-black px-1 py-1 text-xs"></td>
-              <td class="border border-black px-1 py-1 text-xs"></td>
+              <td class="border border-black px-2 py-1 text-xs"></td>
             </tr>
           `;
         }
@@ -644,62 +630,8 @@
         ? `พิมพ์ข้อมูลล่าสุด ณ วันที่: <strong>${formatDate(new Date())}</strong> (อยู่ระหว่างดำเนินการ)`
         : `ปิดยอดวันที่: <strong>${formatDate(voucher.finance_ack_date)}</strong>`;
 
-      const printArea = document.getElementById('print-area');
-      printArea.innerHTML = `
-        <div class="w-full">
-          <!-- Title -->
-          <div class="text-center mb-3">
-            <h1 class="text-xl font-bold tracking-wide">${reportTitle}</h1>
-          </div>
-
-          <!-- Top Info Bar -->
-          <table class="w-full border-collapse border border-black text-xs mb-2">
-            <tr>
-              <td class="border border-black px-2.5 py-1.5 font-bold bg-gray-100 w-28">เบิกเงินสำรอง</td>
-              <td class="border border-black px-2.5 py-1.5 font-bold text-sm text-right w-36">${formatMoney(voucher.total_budget)} บาท</td>
-              <td class="border border-black px-2.5 py-1.5 font-bold bg-gray-100 text-center">วัน/เดือน/ปี ที่เบิก</td>
-              <td class="border border-black px-2.5 py-1.5 text-center font-semibold">${formatDate(voucher.withdraw_date)}</td>
-              <td class="border border-black px-2.5 py-1.5 font-bold bg-gray-100 text-center">ใบสำคัญจ่ายเลขที่</td>
-              <td class="border border-black px-2.5 py-1.5 text-center font-bold text-sm">${voucher.voucher_no}</td>
-            </tr>
-          </table>
-
-          <!-- Main Expense Table -->
-          <table class="w-full border-collapse border border-black text-xs">
-            <thead>
-              <tr class="bg-gray-100">
-                <th class="border border-black px-1.5 py-2 text-center font-bold w-10">ลำดับ</th>
-                <th class="border border-black px-2 py-2 text-center font-bold">รายละเอียดรายการเบิกจ่าย</th>
-                <th class="border border-black px-2 py-2 text-center font-bold w-24">จำนวนเงิน</th>
-                <th class="border border-black px-1.5 py-2 text-center font-bold w-22">เบิกจ่ายให้</th>
-                <th class="border border-black px-1.5 py-2 text-center font-bold w-18">วันที่เบิก</th>
-                <th class="border border-black px-1 py-1 text-center font-bold w-12 text-[10px] leading-tight bg-emerald-50">ผู้จัดการ<br>อนุมัติ</th>
-                <th class="border border-black px-1 py-1 text-center font-bold w-12 text-[10px] leading-tight bg-emerald-50">การเงิน<br>รับทราบ</th>
-                <th class="border border-black px-1 py-1 text-center font-bold w-12 text-[10px] leading-tight bg-emerald-50">เบิกจ่าย<br>เงินแล้ว</th>
-                <th class="border border-black px-1 py-1 text-center font-bold w-12 text-[10px] leading-tight bg-orange-50 text-orange-900">นำส่งบิล/<br>หลักฐาน</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rowsHtml}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colspan="2" class="border border-black px-3 py-1.5 text-right font-bold bg-emerald-50">รวมยอดเบิกค่าใช้จ่ายเงินสำรองทั้งสิ้น</td>
-                <td class="border border-black px-2 py-1.5 text-right font-bold text-sm bg-emerald-50">${formatMoney(voucher.total_spent)}</td>
-                <td colspan="6" class="border border-black px-2 py-1.5 text-center font-bold bg-blue-900 text-white">
-                  ${isLatestMode && getVoucherStatus(voucher) !== 'CLOSED' ? 'สรุปรายการเบิกจ่ายเงินสำรอง 4 ฝ่าย (ฉบับปัจจุบัน)' : 'ปิดยอดเงินสำรอง 4 ฝ่าย'}
-                </td>
-              </tr>
-              <tr>
-                <td colspan="2" class="border border-black px-3 py-1.5 text-right font-bold">ยอดเงินสำรองคงเหลือ${isLatestMode && getVoucherStatus(voucher) !== 'CLOSED' ? ' ณ ปัจจุบัน' : ' (นำส่งคืนปิดยอด)'}</td>
-                <td class="border border-black px-2 py-1.5 text-right font-bold text-sm text-red-700">${formatMoney(voucher.return_amount)}</td>
-                <td colspan="6" class="border border-black px-2 py-1 text-center text-[11px] bg-gray-50">
-                  ${statusBannerText}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-
+      // ส่วนลงนาม (แสดงเฉพาะโหมด FINAL / ปิดยอดแล้วเท่านั้น)
+      const signaturesSectionHtml = isLatestMode ? '' : `
           <!-- บอร์ดบริหาร / ฝ่ายรับทราบการเบิกจ่าย (แถวเดียว 4 ช่อง ต่อท้ายตาราง) -->
           <div class="mt-4">
             <table class="w-full border-collapse border border-black text-xs table-fixed">
@@ -757,6 +689,61 @@
               <p class="text-[11px] text-gray-600">วันที่ ${voucher.finance_ack_date ? formatDate(voucher.finance_ack_date) : '....... / ....... / .......'}</p>
             </div>
           </div>
+      `;
+
+      const printArea = document.getElementById('print-area');
+      printArea.innerHTML = `
+        <div class="w-full">
+          <!-- Title -->
+          <div class="text-center mb-3">
+            <h1 class="text-xl font-bold tracking-wide">${reportTitle}</h1>
+          </div>
+
+          <!-- Top Info Bar -->
+          <table class="w-full border-collapse border border-black text-xs mb-2">
+            <tr>
+              <td class="border border-black px-2.5 py-1.5 font-bold bg-gray-100 w-28">เบิกเงินสำรอง</td>
+              <td class="border border-black px-2.5 py-1.5 font-bold text-sm text-right w-36">${formatMoney(voucher.total_budget)} บาท</td>
+              <td class="border border-black px-2.5 py-1.5 font-bold bg-gray-100 text-center">วัน/เดือน/ปี ที่เบิก</td>
+              <td class="border border-black px-2.5 py-1.5 text-center font-semibold">${formatDate(voucher.withdraw_date)}</td>
+              <td class="border border-black px-2.5 py-1.5 font-bold bg-gray-100 text-center">ใบสำคัญจ่ายเลขที่</td>
+              <td class="border border-black px-2.5 py-1.5 text-center font-bold text-sm">${voucher.voucher_no}</td>
+            </tr>
+          </table>
+
+          <!-- Main Expense Table (5 คอลัมน์หลัก) -->
+          <table class="w-full border-collapse border border-black text-xs">
+            <thead>
+              <tr class="bg-gray-100">
+                <th class="border border-black px-2 py-2 text-center font-bold w-12">ลำดับ</th>
+                <th class="border border-black px-2.5 py-2 text-center font-bold">รายละเอียดรายการเบิกจ่าย</th>
+                <th class="border border-black px-2.5 py-2 text-center font-bold w-28">จำนวนเงิน (บาท)</th>
+                <th class="border border-black px-2 py-2 text-center font-bold w-28">เบิกจ่ายให้</th>
+                <th class="border border-black px-2 py-2 text-center font-bold w-24">วันที่เบิกจ่าย</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2" class="border border-black px-3 py-1.5 text-right font-bold bg-emerald-50">รวมยอดเบิกค่าใช้จ่ายเงินสำรองทั้งสิ้น</td>
+                <td class="border border-black px-2.5 py-1.5 text-right font-bold text-sm bg-emerald-50">${formatMoney(voucher.total_spent)}</td>
+                <td colspan="2" class="border border-black px-2 py-1.5 text-center font-bold bg-blue-900 text-white">
+                  ${isLatestMode && getVoucherStatus(voucher) !== 'CLOSED' ? 'สรุปรายการเบิกจ่ายเงินสำรอง 4 ฝ่าย (ฉบับปัจจุบัน)' : 'ปิดยอดเงินสำรอง 4 ฝ่าย'}
+                </td>
+              </tr>
+              <tr>
+                <td colspan="2" class="border border-black px-3 py-1.5 text-right font-bold">ยอดเงินสำรองคงเหลือ${isLatestMode && getVoucherStatus(voucher) !== 'CLOSED' ? ' ณ ปัจจุบัน' : ' (นำส่งคืนปิดยอด)'}</td>
+                <td class="border border-black px-2.5 py-1.5 text-right font-bold text-sm text-red-700">${formatMoney(voucher.return_amount)}</td>
+                <td colspan="2" class="border border-black px-2 py-1 text-center text-[11px] bg-gray-50">
+                  ${statusBannerText}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+
+          ${signaturesSectionHtml}
         </div>
       `;
 
